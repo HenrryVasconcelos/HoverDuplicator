@@ -85,8 +85,8 @@ public class HoverDuplicator {
             int height = mc.displayHeight;
             int mouseX = Mouse.getX() * gui.width / width;
             int mouseY = gui.height - Mouse.getY() * gui.height / height - 1;
-            int left = (gui.width - gui.xSize) / 2;
-            int top = (gui.height - gui.ySize) / 2;
+            int left = (gui.width - 176) / 2;
+            int top = (gui.height - 166) / 2;
             for (Slot slot : gui.inventorySlots.inventorySlots) {
                 if (slot.inventory != mc.player.inventory || !slot.getHasStack()) continue;
                 int x = left + slot.xPos;
