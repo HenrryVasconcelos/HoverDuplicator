@@ -47,7 +47,7 @@ public class HoverDuplicator {
         private int slot;
         private int windowId;
         public DuplicateMessage() {}
-        public DuplicateMessage(int slot, int windowId) { this.slot = slot; }
+        public DuplicateMessage(int slot, int windowId) { this.slot = slot; this.windowId = windowId; }
         @Override public void fromBytes(ByteBuf buf) { slot = buf.readInt(); windowId = buf.readInt(); }
         @Override public void toBytes(ByteBuf buf) { buf.writeInt(slot); buf.writeInt(windowId); }
     }
@@ -81,7 +81,7 @@ public class HoverDuplicator {
             ClientRegistry.registerKeyBinding(key);
             MinecraftForge.EVENT_BUS.register(new ClientHooks());
         }
-        @SubscribeEvent public void onKeyboard(GuiScreenEvent.KeyboardInputEvent.Post event) {
+        @SubscribeEvent public void onKeyboard(GuiScreenEvent.KeyboardInputEvent.Pre event) {
             if (!(event.getGui() instanceof GuiContainer)) return;
             if (!Keyboard.getEventKeyState() || Keyboard.getEventKey() != key.getKeyCode()) return;
             GuiContainer gui = (GuiContainer) event.getGui();
