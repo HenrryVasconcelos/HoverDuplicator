@@ -3,9 +3,11 @@ package br.com.hoverduplicator;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiInventory;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Slot;
+import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -19,6 +21,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
+import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import net.minecraftforge.fml.common.FMLCommonHandler;
@@ -42,19 +45,21 @@ public class HoverDuplicator {
 
     public static class DuplicateMessage implements IMessage {
         private int slot;
+        private int windowId;
         public DuplicateMessage() {}
-        public DuplicateMessage(int slot) { this.slot = slot; }
-        @Override public void fromBytes(ByteBuf buf) { slot = buf.readInt(); }
-        @Override public void toBytes(ByteBuf buf) { buf.writeInt(slot); }
+        public DuplicateMessage(int slot, int windowId) { this.slot = slot; }
+        @Override public void fromBytes(ByteBuf buf) { slot = buf.readInt(); windowId = buf.readInt(); }
+        @Override public void toBytes(ByteBuf buf) { buf.writeInt(slot); buf.writeInt(windowId); }
     }
 
     public static class DuplicateHandler implements IMessageHandler<DuplicateMessage, IMessage> {
         @Override public IMessage onMessage(DuplicateMessage msg, MessageContext ctx) {
             EntityPlayerMP player = ctx.getServerHandler().player;
             player.getServerWorld().addScheduledTask(() -> {
-                if (player.openContainer != player.inventoryContainer) return;
-                if (msg.slot < 0 || msg.slot >= player.inventoryContainer.inventorySlots.size()) return;
-                Slot slot = player.inventoryContainer.getSlot(msg.slot);
+                Container container = player.openContainer;
+                if (container == null || container.windowId != msg.windowId) return;
+                if (msg.slot < 0 || msg.slot >= container.inventorySlots.size()) return;
+                Slot slot = container.getSlot(msg.slot);
                 if (slot.inventory != player.inventory || !slot.getHasStack()) return;
                 ItemStack original = slot.getStack();
                 if (original.isEmpty()) return;
@@ -62,7 +67,7 @@ public class HoverDuplicator {
                 // Never exceed normal stack limits; insert into available player inventory space.
                 player.inventory.addItemStackToInventory(duplicate);
                 player.inventory.markDirty();
-                player.inventoryContainer.detectAndSendChanges();
+                container.detectAndSendChanges();
             });
             return null;
         }
@@ -77,22 +82,23 @@ public class HoverDuplicator {
             MinecraftForge.EVENT_BUS.register(new ClientHooks());
         }
         @SubscribeEvent public void onKeyboard(GuiScreenEvent.KeyboardInputEvent.Post event) {
-            if (!(event.getGui() instanceof GuiInventory)) return;
+            if (!(event.getGui() instanceof GuiContainer)) return;
             if (!Keyboard.getEventKeyState() || Keyboard.getEventKey() != key.getKeyCode()) return;
-            GuiInventory gui = (GuiInventory) event.getGui();
+            GuiContainer gui = (GuiContainer) event.getGui();
+            Container container = gui.inventorySlots;
             Minecraft mc = Minecraft.getMinecraft();
             int width = mc.displayWidth;
             int height = mc.displayHeight;
             int mouseX = Mouse.getX() * gui.width / width;
             int mouseY = gui.height - Mouse.getY() * gui.height / height - 1;
-            int left = (gui.width - 176) / 2;
-            int top = (gui.height - 166) / 2;
-            for (Slot slot : gui.inventorySlots.inventorySlots) {
+            int left = ObfuscationReflectionHelper.getPrivateValue(GuiContainer.class, gui, "field_147003_i");
+            int top = ObfuscationReflectionHelper.getPrivateValue(GuiContainer.class, gui, "field_147009_r");
+            for (Slot slot : container.inventorySlots) {
                 if (slot.inventory != mc.player.inventory || !slot.getHasStack()) continue;
                 int x = left + slot.xPos;
                 int y = top + slot.yPos;
                 if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) {
-                    NET.sendToServer(new DuplicateMessage(slot.slotNumber));
+                    NET.sendToServer(new DuplicateMessage(slot.slotNumber, container.windowId));
                     return;
                 }
             }
